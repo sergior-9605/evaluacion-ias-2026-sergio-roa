@@ -51,6 +51,16 @@ dd { margin: 0; }
 .preview { border-left: 4px solid var(--primary); padding: .5rem 1rem; margin: 0 0 1rem; background: #f3f7fb; }
 .preview h3 { margin: 0; font-size: 1.05rem; }
 
+/* Bloques principales: #767676 tiene 3:1+ sobre blanco (WCAG 1.4.11, contraste no textual). */
+section.summary,
+section.claims,
+app-claim-form > form {
+  border: 1px solid #767676;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  margin-block: 1rem;
+}
+
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 caption { text-align: left; font-weight: 600; padding: .5rem 0; }
