@@ -180,6 +180,122 @@ Inicio: 12:30 · Fin de la Parte 1: 13:38 · Fin: <hora>
 - **Consecuencias y trade-offs:** cuando exista el detalle (ver GUIA-EXTENSION.md), se agrega `Location`.
 - **Dónde se ve:** `PolicyClaimsController`.
 
+### D-19 Frontend Angular standalone, una sola pantalla
+- **Tema:** stack / arquitectura
+- **Contexto:** se pide una pantalla y un formulario que consuman la API; "no se espera" más pantallas ni diseño de alta fidelidad.
+- **Alternativas consideradas:** *React* (también es stack IAS, pero tengo más experiencia en Angular); *Angular con routing, SSR y librería de componentes* (más infraestructura sin valor para el alcance).
+- **Decisión:** Angular 22 standalone, sin SSR ni routing: `policy-claims-page` (búsqueda, resumen y tabla) y `claim-form` (registro), con un servicio `claims-api.service.ts` y modelos copiados uno a uno de los DTO.
+- **Por qué:** el mínimo que cumple el corte vertical y es fácil de extender.
+- **Consecuencias y trade-offs:** los modelos se copian a mano; con más tiempo se generarían desde OpenAPI.
+- **Dónde se ve:** `frontend/src/app/claims/`.
+
+### D-20 Proxy de desarrollo en lugar de CORS
+- **Tema:** seguridad / operación
+- **Contexto:** el front corre en :4200 y la API en :8080.
+- **Alternativas consideradas:** *habilitar CORS en Spring* (abre la API a otros orígenes y hay que mantener la lista).
+- **Decisión:** `proxy.conf.json` reenvía `/polizas` a `http://localhost:8080`.
+- **Por qué:** mismo origen en desarrollo, sin tocar la seguridad del backend.
+- **Consecuencias y trade-offs:** en producción el front y la API se publican detrás del mismo dominio o gateway.
+- **Dónde se ve:** `frontend/proxy.conf.json`.
+
+### D-21 Tabla paginada por el servidor y sin actualización automática
+- **Tema:** rendimiento
+- **Contexto:** copropiedades con hasta 11.400 reclamaciones; el incidente se agravó por cargar todas las filas y refrescar cada 20 s, incluso en segundo plano.
+- **Alternativas consideradas:** *cargar todo y paginar en el cliente* (9 MB y 4 s de render, como en el incidente); *auto-refresco* (multiplica la carga con muchas pestañas abiertas); *scroll virtual* (más complejo y sigue necesitando paginación en el servidor).
+- **Decisión:** se pide una página a la vez (10, 20 o 50); botones Anterior/Siguiente; la página se actualiza solo cuando el asesor lo pide.
+- **Por qué:** primeros resultados en milisegundos y carga constante en la base de datos.
+- **Consecuencias y trade-offs:** el asesor no ve reclamaciones nuevas hasta recargar o cambiar de página.
+- **Dónde se ve:** `policy-claims-page.component.ts`.
+
+### D-22 Vista previa del deducible con debounce y cancelación
+- **Tema:** diseño / rendimiento
+- **Contexto:** la coordinadora pidió ver deducible y neto mientras se diligencia, antes de guardar.
+- **Alternativas consideradas:** *pedirla en cada tecla* (muchas llamadas inútiles); *calcular en el cliente* (duplica reglas y no conoce el deducible ya consumido del evento).
+- **Decisión:** espera 400 ms sin cambios, solo pide la vista previa cuando amparo, fecha y valor son válidos, y cancela la petición anterior (`switchMap`). Al guardar envía `versionCondiciones` y `valorNetoInformado`; si el servidor responde 409, avisa que hay que informar el valor nuevo y recalcula la vista previa.
+- **Por qué:** el valor informado al asegurado es exactamente el que se registra (D-11).
+- **Consecuencias y trade-offs:** una llamada al servidor por cambio relevante del formulario.
+- **Dónde se ve:** `claim-form.component.ts`.
+
+### D-23 Mismos mensajes de validación en cliente y servidor
+- **Tema:** diseño / pruebas
+- **Contexto:** el enunciado exige que los mensajes sean los mismos en las dos capas.
+- **Alternativas consideradas:** *generarlos desde el backend u OpenAPI* (mejor a largo plazo, no daba el tiempo); *mensajes propios del cliente* (se desincronizan).
+- **Decisión:** textos copiados literalmente de `ClaimMessages.java` y las mismas expresiones de documento, teléfono y anti-XSS; un test fija los textos. Los 400 del servidor se muestran en su campo y el foco va al primer error.
+- **Por qué:** rápido y verificable.
+- **Consecuencias y trade-offs:** si cambia un mensaje en el servidor hay que cambiarlo en el cliente (riesgo R-12).
+- **Dónde se ve:** `claim-validation.ts`, `claim-validation.spec.ts`.
+
+### D-24 Fecha de ocurrencia en hora de Colombia
+- **Tema:** diseño
+- **Contexto:** la hora de negocio es UTC-5, sin importar la zona del computador del asesor.
+- **Alternativas consideradas:** *usar la zona del navegador* (un asesor con el equipo en otra zona registraría otra hora).
+- **Decisión:** campo `datetime-local` y se agrega `-05:00` al enviar.
+- **Por qué:** coincide con `America/Bogota` del servidor (S-07, R-07).
+- **Consecuencias y trade-offs:** si Colombia adoptara horario de verano habría que cambiarlo.
+- **Dónde se ve:** `claim-form.component.ts`.
+
+### D-25 Reintentos solo en lecturas, con espera creciente y timeouts
+- **Tema:** operación / rendimiento
+- **Contexto:** en el incidente, los reintentos inmediatos duplicaban consultas pesadas que el servidor seguía procesando.
+- **Alternativas consideradas:** *reintentar de inmediato* (lo que causó el incidente); *reintentar también el POST de registro* (podría crear reclamaciones; lo decide el asesor).
+- **Decisión:** solo GET y simulación se reintentan (errores de red, 502, 503, 504), 2 veces con espera de 500 ms y 1 s; timeouts de 8 s (consulta), 5 s (vista previa) y 10 s (registro).
+- **Por qué:** se recupera de fallos pasajeros sin multiplicar la carga.
+- **Consecuencias y trade-offs:** un fallo largo se muestra al asesor en lugar de esconderse.
+- **Dónde se ve:** `claims-api.service.ts`.
+
+### D-26 Datos personales en el navegador
+- **Tema:** seguridad
+- **Contexto:** el valor completo del documento y del teléfono no puede quedar en el navegador.
+- **Alternativas consideradas:** *mantener el estado del formulario entre recargas* (cómodo, pero deja los datos guardados); *enmascarar en el cliente* (el dato ya habría viajado).
+- **Decisión:** nada en `localStorage` ni `sessionStorage` (un test lo verifica); el formulario se limpia tras registrar; se muestran los valores tal como vienen enmascarados del servidor.
+- **Por qué:** Ley 1581 y D-14.
+- **Consecuencias y trade-offs:** si el asesor recarga a mitad del formulario, pierde lo escrito.
+- **Dónde se ve:** `claim-form.component.ts`, `claim-form.component.spec.ts`.
+
+### D-27 La regla de cobertura la decide el servidor
+- **Tema:** diseño
+- **Contexto:** el formulario podría ocultar los amparos que la póliza no tiene.
+- **Alternativas consideradas:** *filtrar en el cliente* (duplica la regla y puede contradecir al servidor).
+- **Decisión:** se listan los 4 amparos y el servidor responde 422 con el motivo (ya en la vista previa).
+- **Por qué:** la regla vive en un solo lugar.
+- **Consecuencias y trade-offs:** el asesor puede elegir un amparo no contratado, pero lo sabe antes de guardar.
+- **Dónde se ve:** `claim-form.component.ts`.
+
+### D-28 Revisión de accesibilidad automática con axe-core en jsdom
+- **Tema:** pruebas
+- **Contexto:** se exige una revisión automática de accesibilidad de la pantalla.
+- **Alternativas consideradas:** *Playwright con axe en un navegador real* (mide también el contraste, pero es más lento de montar); *solo revisión manual* (no es repetible).
+- **Decisión:** axe-core dentro de los tests de componentes (Vitest + jsdom), con la regla de contraste desactivada porque jsdom no calcula estilos; los colores se eligieron para cumplir 4.5:1.
+- **Por qué:** corre con el mismo comando de tests.
+- **Consecuencias y trade-offs:** el contraste no se verifica automáticamente; pendiente revisarlo con axe DevTools en Chrome, Edge y Firefox.
+- **Dónde se ve:** `frontend/src/app/claims/testing/axe.ts` y los `*.spec.ts`.
+
+### D-29 Commits directos a main (trunk-based)
+- **Tema:** proceso
+- **Contexto:** prueba de 120 minutos, una sola persona.
+- **Alternativas consideradas:** *ramas por funcionalidad con pull request a develop y luego a main* (lo que uso en equipo; da revisión y trazabilidad, pero cuesta tiempo sin revisor).
+- **Decisión:** commits pequeños y descriptivos directamente en `main`, separados por parte.
+- **Por qué:** el tiempo; el historial sigue siendo trazable por parte.
+- **Consecuencias y trade-offs:** sin revisión por pares. En un equipo: ramas `feature/*`, pull request con revisión y pipeline.
+- **Dónde se ve:** historial de git.
+
+### D-30 Medición de rendimiento con un script de PowerShell
+- **Tema:** pruebas / rendimiento
+- **Contexto:** §7 exige medir el endpoint más exigido; §6 fija p95 < 800 ms en la consulta de la póliza más grande y < 300 ms en el registro.
+- **Alternativas consideradas:** *test de JUnit con tag `perf`* (obliga a configurar el build y se puede colar en `./gradlew test`); *k6, JMeter o Gatling* (mejores para carga concurrente, pero son una dependencia más que hay que instalar).
+- **Decisión:** `backend/perf/medir-rendimiento.ps1` con `HttpClient` de .NET (no `Invoke-WebRequest`, que agrega demora propia), calentamiento previo (20 GET y 20 vistas previas), 200 GET a COP-2024-00011 y 100 POST reales a pólizas distintas con documentos nuevos (para no caer en el camino rápido del duplicado). Devuelve código 0 si cumple ambos objetivos y 1 si no.
+- **Por qué:** se corre con un comando, sin instalar nada, y mide los dos objetivos del enunciado.
+- **Resultados** (PostgreSQL con el volumen de `seed-volumen`, dos ejecuciones):
+
+  | Endpoint | p50 | p95 | Máximo | Objetivo p95 |
+  |---|---|---|---|---|
+  | GET COP-2024-00011 (11.380 reclamaciones) | 10,8–13,6 ms | **15,3–18,9 ms** | 34,5–43,2 ms | < 800 ms ✔ |
+  | POST registro | 13,6–15,6 ms | **17,4–23,2 ms** | 19,4–98,2 ms | < 300 ms ✔ |
+
+  En el incidente, la misma consulta tardaba 14.870 ms.
+- **Consecuencias y trade-offs:** las peticiones son secuenciales (un cliente): no reproduce a los 60 asesores simultáneos; la prueba de carga concurrente quedó pendiente. Cada ejecución deja 100 reclamaciones con `asesor_id = 'perf-script'`.
+- **Dónde se ve:** `backend/perf/medir-rendimiento.ps1`, README › Medición de rendimiento.
+
 <!-- Plantilla para cada decisión nueva:
 ### D-XX <Título corto>
 - **Tema:** stack | arquitectura | patrón | diseño | datos | seguridad | rendimiento | pruebas | operación | proceso | otro
@@ -192,10 +308,14 @@ Inicio: 12:30 · Fin de la Parte 1: 13:38 · Fin: <hora>
 -->
 
 ## Lo que dejé fuera y por qué
-- Script formal de p95 y revisión de accesibilidad con axe: van con la Parte 2.
+- Prueba de punta a punta en el navegador (Playwright) y en Chrome, Edge y Firefox: no alcanzó el tiempo; los flujos se cubren con tests de componentes contra la API simulada.
+- Verificación automática de contraste: jsdom no la soporta (D-28).
 
 ## Si tuviera más tiempo
 - Testcontainers con PostgreSQL real en las pruebas.
 - Cifrado en reposo de documento y teléfono.
 - Auditoría de cambios en `condicion_deducible`.
 - Validación del dígito de verificación del NIT.
+- Generar modelos y mensajes del cliente desde el OpenAPI del backend.
+- Prueba de carga concurrente (60 asesores, 300 registros por hora) con k6 o Gatling.
+- Playwright + axe en navegador real, incluido contraste, en los tres navegadores aprobados.

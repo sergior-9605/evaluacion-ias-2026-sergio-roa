@@ -20,8 +20,11 @@ Hexagonal (puertos y adaptadores) en un solo módulo: `backend/src/main/java/com
 | `application/usecase` | `RegisterClaimUseCase`, `GetPolicyClaimsUseCase`. |
 | `infrastructure` | REST, JPA + Flyway, comando de volumen, configuración y seguridad. |
 
+| `frontend/src/app/claims` | Angular 22 standalone: `policy-claims-page` (búsqueda, resumen, tabla paginada), `claim-form` (registro con vista previa), `claims-api.service.ts`, validaciones compartidas. |
+
 ## Requisitos
 - JDK 21
+- Node.js 20+ y npm (frontend)
 - Docker (para PostgreSQL). Las pruebas no lo necesitan.
 
 ## Cómo ejecutar
@@ -33,6 +36,15 @@ cd backend
 - Swagger UI: http://localhost:8080/swagger-ui.html
 - Salud: http://localhost:8080/actuator/health
 - Variables: `DB_URL`, `DB_USER`, `DB_PASSWORD`, `DB_POOL_SIZE` (los valores por defecto apuntan al Postgres local de docker-compose).
+
+Frontend (con el backend arriba):
+```bash
+cd frontend
+npm install
+npm start                                # http://localhost:4200, proxy a http://localhost:8080
+```
+Prueba rápida: buscar `HOG-2026-00315`, amparo TERREMOTO, `2026-11-14 03:12`, pérdida 6.800.000 → la vista previa
+muestra deducible 6.800.000 y neto 0. Con `COP-2024-00011` se ve la paginación (11.380 reclamaciones).
 
 ### Comando de volumen (para medir rendimiento)
 ```bash
@@ -49,6 +61,40 @@ cd backend
 ./gradlew test
 ```
 Cobertura: `backend/build/reports/jacoco/test/html/index.html`.
+
+```bash
+cd frontend
+npm test                                 # Vitest + revisión de accesibilidad con axe-core (una sola pasada)
+```
+
+### Medición de rendimiento
+Script: [backend/perf/medir-rendimiento.ps1](backend/perf/medir-rendimiento.ps1) (Windows PowerShell 5.1 o PowerShell 7).
+No forma parte de `./gradlew test`: necesita la app corriendo contra PostgreSQL con el volumen cargado.
+
+```powershell
+docker compose up -d
+cd backend
+./gradlew bootRun --args='--spring.profiles.active=seed-volumen'   # primera vez: carga el volumen y deja la app arriba
+# en otra terminal, desde backend/:
+./perf/medir-rendimiento.ps1
+# opcional: ./perf/medir-rendimiento.ps1 -BaseUrl http://localhost:8080 -GetCount 500 -PostCount 200
+```
+
+Qué hace:
+1. Calienta la app con 20 GET y 20 POST `?simular=true` (no guardan), para que el JIT y el pool de conexiones no cuenten en la medición.
+2. Mide 200 GET a `/polizas/COP-2024-00011/reclamaciones?page=0&size=20` (la póliza con más reclamaciones: 11.380).
+3. Mide 100 POST con registro real (201) a pólizas individuales distintas del volumen (`HOG-2025-10000`, `HOG-2025-10002`, …). Cada ejecución usa documentos nuevos para no caer en el camino de duplicado (200).
+4. Muestra p50, p95 y máximo; compara el p95 con los objetivos de §6 (GET < 800 ms, POST < 300 ms) y termina con código 0 si se cumplen ambos y 1 si no.
+
+Las peticiones son secuenciales (un solo cliente) e incluyen la descarga completa del cuerpo. Cada ejecución
+deja 100 reclamaciones nuevas, con `asesor_id = 'perf-script'`.
+
+Resultado local (2026-12-14, PostgreSQL 16 en Docker, volumen completo, 2 ejecuciones):
+
+| Endpoint | p50 | p95 | Máximo | Objetivo p95 |
+|---|---|---|---|---|
+| GET COP-2024-00011 (size=20) | 10,8–13,6 ms | 15,3–18,9 ms | 34,5–43,2 ms | < 800 ms ✔ |
+| POST registro | 13,6–15,6 ms | 17,4–23,2 ms | 19,4–98,2 ms | < 300 ms ✔ |
 
 ## Endpoints
 | Método | Ruta | Respuestas |
