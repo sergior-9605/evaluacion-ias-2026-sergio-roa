@@ -8,7 +8,8 @@ services:
       # Credencial solo para desarrollo local; en otros ambientes se inyecta por variable de entorno.
       POSTGRES_PASSWORD: ${DB_PASSWORD:-local-dev-only}
     ports:
-      - "5432:5432"
+      # 5433 en el host para no chocar con un PostgreSQL instalado localmente.
+      - "${DB_PORT:-5433}:5432"
     volumes:
       - morada-data:/var/lib/postgresql/data
     healthcheck:
