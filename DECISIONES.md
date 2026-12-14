@@ -1,5 +1,5 @@
 # Registro de decisiones — DS-FS-20261119-n98p
-Inicio: 12:30 · Fin de la Parte 1: 13:38 · Fin: <hora>
+Inicio: 12:30 · Fin de la Parte 1: 13:38 · Fin: 13:55
 
 ## Supuestos
 | # | Supuesto | Por qué lo asumí | Qué cambiaría si es falso |
