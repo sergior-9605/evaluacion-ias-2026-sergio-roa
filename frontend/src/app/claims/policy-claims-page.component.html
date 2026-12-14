@@ -3,14 +3,14 @@
 </header>
 
 <main id="contenido">
-  <form class="search" role="search" (ngSubmit)="onSearch()" novalidate aria-label="Buscar póliza">
+  <form class="search" role="search" (submit)="$event.preventDefault(); onSearch()" novalidate aria-label="Buscar póliza">
     <div class="field">
       <label for="numeroPoliza">Número de póliza</label>
       <input #searchInput id="numeroPoliza" type="text" [formControl]="search" autocomplete="off"
-             spellcheck="false" placeholder="HOG-2025-00315"
+             spellcheck="false" placeholder="HOG-2026-00315"
              [attr.aria-invalid]="searchError() ? true : null"
              [attr.aria-describedby]="searchError() ? 'numeroPoliza-hint numeroPoliza-error' : 'numeroPoliza-hint'" />
-      <p id="numeroPoliza-hint" class="hint">Formato: tres letras, año y cinco dígitos (HOG-2025-00315).</p>
+      <p id="numeroPoliza-hint" class="hint">Formato: tres letras, año y cinco dígitos (HOG-2026-00315).</p>
       @if (searchError(); as e) { <p id="numeroPoliza-error" class="error">{{ e }}</p> }
     </div>
     <button type="submit">Buscar</button>

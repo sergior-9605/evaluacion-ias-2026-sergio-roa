@@ -1,5 +1,5 @@
 # Registro de decisiones — DS-FS-20261119-n98p
-Inicio: 12:30 · Fin de la Parte 1: 13:38 · Fin: 13:55
+Inicio: 12:30 · Fin de la Parte 1: 13:38 · Fin: 14:06
 
 ## Supuestos
 | # | Supuesto | Por qué lo asumí | Qué cambiaría si es falso |
@@ -318,4 +318,4 @@ Inicio: 12:30 · Fin de la Parte 1: 13:38 · Fin: 13:55
 - Validación del dígito de verificación del NIT.
 - Generar modelos y mensajes del cliente desde el OpenAPI del backend.
 - Prueba de carga concurrente (60 asesores, 300 registros por hora) con k6 o Gatling.
-- Playwright + axe en navegador real, incluido contraste, en los tres navegadores aprobados.
+- Playwright + axe en navegador real, incluido contraste, en los tres navegadores aprobados. Al probar a mano contra el backend real apareció un error que los tests de componente no detectaban: el formulario de búsqueda usaba `(ngSubmit)` sin `[formGroup]`, así que el navegador recargaba la página. Se corrigió con `(submit)` + `preventDefault()`; una prueba de punta a punta lo habría detectado.
