@@ -1,101 +1,49 @@
-# Decisiones técnicas – <Nombre del reto>
+# Registro de decisiones — DS-FS-20261119-n98p
+Inicio: 12:30 · Fin de la Parte 1: <hora> · Fin: <hora>
 
-> Documento obligatorio de la prueba. Llénalo mientras desarrollas, no al final.
-
-## 1. Contexto y entendimiento del problema
-- Qué entendí que se pide (2–3 líneas).
-- **Alcance incluido:** …
-- **Fuera de alcance (y por qué):** …
-
-## 2. Supuestos
-| # | Supuesto | Impacto si es falso |
-|---|---|---|
-| S1 | … | … |
-
-## 3. Decisiones de diseño (formato ADR corto)
-
-### D1 – Estilo arquitectónico: hexagonal en monolito modular
-- **Decisión:** Puertos y adaptadores en un solo módulo, paquetes `domain / application / infrastructure`.
-- **Por qué:** aísla reglas de negocio de frameworks; dominio testeable sin Spring; permite cambiar persistencia (H2 → Postgres) sin tocar casos de uso.
-- **Alternativas descartadas:**
-  - *Capas clásicas controller/service/repository*: más rápido, pero acopla el negocio a JPA/Spring.
-  - *Microservicios*: el alcance no lo justifica; agrega red, consistencia eventual y operación.
-  - *Multi-módulo Gradle (scaffold limpio)*: fuerza la regla de dependencias en compilación, pero es costoso para 2 h. Lo usaría en producción.
-- **Consecuencias:** más clases (mappers, puertos); mitigado con convenciones de nombres.
-
-### D2 – Stack: Spring Boot MVC (imperativo) vs WebFlux
-- **Decisión / Por qué / Descartadas / Consecuencias:** …
-
-### D3 – Persistencia y modelo de datos
-- Tablas, claves, constraints, **índices** y por qué.
-- Transacciones: dónde va `@Transactional` y por qué.
-- Concurrencia: `@Version` (optimistic locking) → 409. Descartado pessimistic locking porque …
-
-### D4 – Contrato de API
-| Método | Ruta | Respuestas | Notas |
+## Supuestos
+| # | Supuesto | Por qué lo asumí | Qué cambiaría si es falso |
 |---|---|---|---|
-| POST | /api/v1/… | 201, 400, 409 | … |
+| S-01 | El deducible de un evento sísmico se consume en el orden en que se registran las reclamaciones, y una reclamación ya registrada nunca se recalcula. | El valor neto informado en la llamada no puede cambiar después (riesgo de queja ante la Superintendencia). | Si el negocio exigiera repartir el deducible por orden de ocurrencia, habría que recalcular reclamaciones anteriores y avisar al asegurado. |
+| S-02 | Un evento sísmico se define por póliza: la ventana de 72 h empieza en la ocurrencia de la primera reclamación de TERREMOTO de esa póliza que no cae en un evento anterior. | El enunciado define el evento respecto a "los movimientos que afectan el inmueble". | Si el evento lo definiera un catálogo oficial de sismos, se agregaría esa referencia en lugar de calcularlo por póliza. |
+| S-03 | "Mismo daño" = misma póliza, amparo, fecha y hora de ocurrencia y documento del reportante. | Es lo que el asesor puede verificar en la llamada sin un identificador previo. | Si el negocio usara otro criterio, solo cambia la restricción única. |
 
-- Errores en formato RFC 7807 (`ProblemDetail`).
+## Decisiones
 
-### D5 – Manejo de estados / reglas de negocio
-- Transiciones permitidas, dónde viven (entidad), cómo se rechazan.
+### D-01 Prevención de XSS en los endpoints
+- **Tema:** seguridad
+- **Contexto:** la reclamación recibe texto libre (descripción, nombre del reportante) que luego se muestra en la pantalla de consulta.
+- **Alternativas consideradas:**
+  - *Escapar o "limpiar" la entrada en el servidor* (p. ej. `escapeHtml4` sobre cada DTO). Pro: acepta cualquier texto. Contra: cambia los datos sin avisar, guarda texto escapado que luego se escapa dos veces, y el escape correcto depende de dónde se muestre.
+  - *Sanitizar con OWASP Java HTML Sanitizer.* Pro: permite HTML seguro. Contra: el negocio no necesita HTML.
+  - *Filtro global que revise todo el cuerpo.* Contra: se acopla al formato del JSON y da falsos positivos.
+- **Decisión:** defensa en capas. Validación `@SafeText`, que rechaza HTML y vectores XSS con un 400; respuestas de error que no repiten el valor recibido; cabeceras CSP `default-src 'none'`, `nosniff`, `X-Frame-Options: DENY`; Angular codifica la salida por defecto.
+- **Por qué:** un 400 es explícito y deja la base de datos limpia; las cabeceras cubren lo que se escape de la validación.
+- **Consecuencias y trade-offs:** un texto legítimo con `<` se rechaza; es aceptable para descripciones de daños.
+- **Dónde se ve:** `SafeText`, `SafeTextValidator`, `SecurityConfig`, `GlobalExceptionHandler`.
 
-### D6 – Prevención de XSS en los endpoints
-- **Decisión:** defensa en capas.
-  1. **Validación de entrada** con la anotación propia `@SafeText` en todo campo de texto de los DTOs y en los parámetros de consulta y ruta. Rechaza `<`, `>`, `javascript:`, `on*=`, `data:text/html`, entidades y `%3c/%3e`. Normaliza Unicode (NFKC) antes de evaluar. Respuesta: **400**.
-  2. **Las respuestas de error no reflejan el valor recibido**: solo el campo y la regla incumplida (evita XSS reflejado).
-  3. **Cabeceras HTTP** (`SecurityConfig`): `Content-Security-Policy: default-src 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. Las respuestas son siempre JSON, así que el navegador no las interpreta como HTML.
-- **Por qué rechazar y no "limpiar":** escapar la entrada (p. ej. `StringEscapeUtils.escapeHtml4` sobre cada DTO) cambia los datos sin avisar. Además guarda en la base texto ya escapado, que luego se escapa dos veces, y el escape correcto depende de dónde se muestre (HTML, atributo, JS, URL), cosa que el backend no sabe. Un 400 es explícito y deja la base de datos limpia.
-- **Alternativas descartadas:**
-  - *Sanitizar con OWASP Java HTML Sanitizer*: tiene sentido cuando el negocio **requiere** HTML enriquecido; no es el caso.
-  - *Filtro global que revise todo el cuerpo*: se acopla al formato del JSON y da falsos positivos en campos que no son texto libre.
-- **Consecuencias:** un texto legítimo con `<` (p. ej. "precio < 100") se rechaza. Es aceptable para este dominio; si se necesitara, se usaría un validador por campo con una lista permitida.
-- **Responsabilidad del front:** codificar la salida según el contexto (Angular ya lo hace por defecto con la interpolación).
+### D-02 Asesor simulado en lugar de autenticación real
+- **Tema:** seguridad
+- **Contexto:** el enunciado pide simular un asesor autenticado y no integrar un proveedor real.
+- **Alternativas consideradas:**
+  - *Login propio con usuario y contraseña.* Contra: fuera de alcance, y un login hecho a mano es un riesgo.
+  - *Spring Security con OAuth2 Resource Server y un JWT de prueba.* Pro: más cercano a producción. Contra: consume tiempo de la prueba.
+- **Decisión:** API sin estado y sin login; el asesor se simula con un header fijo `X-Asesor-Id`. CSRF desactivado porque no hay cookies de sesión.
+- **Por qué:** cumple el enunciado sin gastar tiempo en algo que no se evalúa.
+- **Consecuencias y trade-offs:** hoy cualquiera puede llamar la API. En producción: `oauth2ResourceServer().jwt()` con un proveedor de identidad (Azure AD, Cognito), el asesor sale del token y se autoriza por rol.
+- **Dónde se ve:** `SecurityConfig`.
 
-### D7 – Seguridad de la API sin autenticación
-- El reto no exige login. La API no guarda estado (no hay sesión ni cookies), por eso CSRF está desactivado.
-- En producción: OAuth2 Resource Server con JWT emitido por un proveedor de identidad (p. ej. AWS Cognito o Azure AD) y autorización por rol en el caso de uso.
+<!-- Plantilla para cada decisión nueva:
+### D-0X <Título corto>
+- **Tema:** stack | arquitectura | patrón | diseño | datos | seguridad | rendimiento | pruebas | operación | proceso | otro
+- **Contexto:**
+- **Alternativas consideradas:**
+- **Decisión:**
+- **Por qué:**
+- **Consecuencias y trade-offs:**
+- **Dónde se ve:**
+-->
 
-## 4. Seguridad
-| Amenaza | Control aplicado | Pendiente en producción |
-|---|---|---|
-| Entrada maliciosa / inválida | Bean Validation en DTOs | — |
-| Fuga de información en errores | Handler global sin stacktrace | — |
-| SQL Injection | JPA con parámetros | — |
-| Enumeración de recursos (IDOR) | UUID | AuthZ por propietario |
-| Secretos | Variables de entorno | Vault / Secrets Manager |
-| Autenticación | (no requerida en el reto) | OAuth2 Resource Server + JWT |
-| Dependencias vulnerables | — | OWASP dependency-check en pipeline |
+## Lo que dejé fuera y por qué
 
-## 5. Estrategia de pruebas
-- **Unitarias de dominio:** qué reglas cubren.
-- **Unitarias de casos de uso:** mocks/fakes de puertos.
-- **Integración:** endpoints con MockMvc (happy path + errores).
-- **Cobertura:** X % (JaCoCo). **No cubierto y por qué:** …
-- **Siguiente test que agregaría:** Testcontainers con Postgres real / test de concurrencia.
-
-### Criterios de aceptación
-- [ ] Dado … cuando … entonces …
-
-## 6. Riesgos técnicos
-| Riesgo | Prob. | Impacto | Mitigación |
-|---|---|---|---|
-| Actualizaciones concurrentes | Media | Alto | Optimistic locking |
-| H2 difiere de la BD real | Media | Medio | Testcontainers en CI |
-| Crecimiento de volumen | … | … | Paginación + índices |
-
-## 7. Uso de IA
-- Para qué la usé (ej. boilerplate, generar casos de prueba).
-- Qué revisé/corregí manualmente y qué decisiones fueron mías.
-
-## 8. Qué haría con más tiempo (backlog priorizado)
-1. …
-2. …
-
-## 9. Cómo ejecutar
-```bash
-./gradlew test
-./gradlew bootRun
-# Swagger: http://localhost:8080/swagger-ui.html
-```
+## Si tuviera más tiempo

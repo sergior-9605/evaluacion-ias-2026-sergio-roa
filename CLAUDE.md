@@ -19,6 +19,52 @@ El documento de decisiones (obligatorio, se evalúa) es `DECISIONES.md`.
 4. Si algo del enunciado es ambiguo: **no inventes**. Propón un supuesto y anótalo en DECISIONES.md › Supuestos.
 5. Antes de cambiar algo fuera de la HU actual, pregunta.
 
+## Reto actual: reclamaciones Morada Segura (full-stack) — LEER PRIMERO
+
+Enunciado en `docs/ENUNCIADO.md`. Estructura del repo: `backend/` (Spring Boot, lo de abajo) y `frontend/` (Angular).
+Archivos obligatorios en la raíz: README.md, DECISIONES.md (con el formato EXACTO del enunciado §8, horas de
+inicio / fin Parte 1 / fin), INCIDENTE.md, RIESGOS.md, GUIA-EXTENSION.md. Solo 2 endpoints y 2 entidades
+(Poliza, Reclamacion; el reportante es @Embeddable). Prioridad si falta tiempo: Parte 1 > Parte 2 > Parte 3.
+Rutas del contrato: `/polizas/{numeroPoliza}/reclamaciones` (sin `/api/v1`, respeta el contrato).
+
+Reglas de negocio (validar con los datos de §4.1 en tests):
+- Hora de negocio `America/Bogota`. Inyectar `Clock` (tests con 2026-11-19T10:00-05:00). Ocurrencia > ahora → 400.
+- Cobertura: amparo contratado y ocurrencia entre inicio 00:00 y fin 23:59:59 → si no, 422 con motivo. Póliza inexistente → 404.
+- Deducible: INCENDIO/DANOS_AGUA 10 % pérdida, mín 1.000.000; HURTO 15 %, mín 1.000.000;
+  TERREMOTO 2 % del valor asegurado, una vez por evento sísmico. Las condiciones van en una TABLA de
+  configuración (no en código) para cambiarlas sin desplegar. Cálculo con Strategy por amparo. `long`/`BigDecimal`, sin decimales.
+- Evento sísmico por póliza: ventana de 72 h desde la primera ocurrencia del evento. Deducible del evento se
+  consume en orden de registro: aplicado = min(pérdida, deducibleEvento − yaAplicadoEnEvento). Nunca se recalculan
+  reclamaciones ya registradas (el valor informado no puede cambiar). Guardar en la reclamación `eventoSismicoInicio`.
+  Neto = max(0, pérdida − deducible).
+  Esperado: #1 00315 6.8M → ded 6.800.000 neto 0 · #2 00315 4.5M (misma ventana) → ded 800.000 neto 3.700.000 ·
+  #5 00315 2026-11-17 08:05 (>72 h) → evento nuevo, ded 2.000.000 neto 0 · #3 00902 TERREMOTO → 422 no contratado ·
+  #4 01877 DANOS_AGUA 3.2M → ded 1.000.000 neto 2.200.000.
+- Concurrencia: registro de la misma póliza serializado con `SELECT ... FOR UPDATE` (PESSIMISTIC_WRITE) sobre la póliza
+  dentro de la transacción, para que dos llamadas simultáneas no consuman dos veces el deducible del evento.
+- Duplicados ("vuelve a llamar por el mismo daño"): constraint único (poliza, amparo, fechaHoraOcurrencia,
+  tipoDocumento, numeroDocumento) → devolver 200 con la reclamación existente (idempotente), no crear otra.
+- Vista previa del deducible antes de guardar: POST con `?simular=true` (misma lógica, no persiste) que devuelve
+  deducible y neto + `versionCondiciones`. Al guardar, si la versión cambió → 409 para que el asesor reinforme.
+- Número `R-AAAA-NNNNNN` con secuencia de BD (no `max()+1`).
+- GET: resumen de póliza + reclamaciones recientes PAGINADAS (`page`, `size` ≤ 50, orden ocurrencia desc) en
+  UNA consulta (sin N+1); el deducible ya está persistido, no se recalcula. Índice (poliza_id, fecha_ocurrencia desc).
+- Datos personales: documento y teléfono se devuelven ENMASCARADOS desde el servidor (`******1287`); nunca en logs;
+  respuesta con `Cache-Control: no-store`. El frontend no usa localStorage/sessionStorage para datos del reportante.
+- Validaciones: CC/CE 6–10 dígitos, NIT 9 dígitos + DV (`^\d{9}-?\d$`), PA 6–9 alfanuméricos, teléfono `^3\d{9}$`,
+  descripción ≤ 500 + @SafeText. Mensajes idénticos en cliente y servidor (mismo texto, documentar dónde están).
+- Asesor simulado: header `X-Asesor-Id` fijo; documentar integración real (OAuth2/JWT) en DECISIONES.
+- Comando de volumen: perfil/arg `seed-volumen` que carga §4.1 y genera ~61.400 pólizas individuales
+  (0,3 recl. promedio), 38 copropiedades (900–11.400; COP-2024-00011 = 11.380, COP-2025-00004 = 7.012) con
+  inserts por lotes (JdbcTemplate batch). Postgres en docker-compose preferido; H2 aceptable si falta tiempo (documentar).
+- Medición: script de rendimiento (p95 de GET COP-2024-00011 y POST) + revisión de accesibilidad automática (axe).
+
+Frontend (Angular, `frontend/`): búsqueda de póliza, resumen, tabla paginada de reclamaciones (no cargar 11.380
+filas, sin auto-refresco; si se refresca, solo con pestaña visible), formulario reactivo con vista previa de
+deducible (debounce + cancelar petición anterior con switchMap), errores del servidor mapeados a cada campo,
+WCAG 2.2 AA (labels, `aria-describedby` en errores, foco al primer error, contraste, navegación con teclado),
+reintentos solo con backoff, timeout coherente. Tests de componente + axe.
+
 ## Arranque del proyecto (solo si todavía no existe `build.gradle`)
 
 Cuando te pidan "crear la base del proyecto", genera exactamente esto, sin nada de dominio:
