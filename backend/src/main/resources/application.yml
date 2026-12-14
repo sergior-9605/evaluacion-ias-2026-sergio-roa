@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: morada-segura-reclamaciones
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/morada?reWriteBatchedInserts=true}
+    username: ${DB_USER:morada}
+    # Valor por defecto solo para el Postgres local de docker-compose.yml.
+    password: ${DB_PASSWORD:local-dev-only}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      connection-timeout: 3000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        timezone:
+          default_storage: NORMALIZE_UTC
+  flyway:
+    enabled: true
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: morada-postgres
+    environment:
+      POSTGRES_DB: morada
+      POSTGRES_USER: ${DB_USER:-morada}
+      # Credencial solo para desarrollo local; en otros ambientes se inyecta por variable de entorno.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-local-dev-only}
+    ports:
+      - "5432:5432"
+    volumes:
+      - morada-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-morada} -d morada"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  morada-data:
