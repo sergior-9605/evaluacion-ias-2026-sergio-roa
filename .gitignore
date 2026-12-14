@@ -1,0 +1,26 @@
+# Build
+.gradle/
+build/
+out/
+bin/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Entorno / secretos
+.env
+*.env
+!*.env.example
+
+# Material personal de preparación y configuración local (no se entrega)
+.preparacion/
+CLAUDE.local.md
