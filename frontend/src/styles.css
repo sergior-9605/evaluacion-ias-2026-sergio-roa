@@ -1,0 +1,61 @@
+/* Colores con contraste ≥ 4.5:1 sobre blanco (WCAG 2.2 AA). */
+:root {
+  --text: #1a1a1a;
+  --muted: #4d4d4d;
+  --primary: #0b4f8a;
+  --error: #b00020;
+  --success: #1b5e20;
+  --border: #6b6b6b;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: #fff;
+  line-height: 1.5;
+}
+
+body { margin: 0; padding: 1rem 2rem 3rem; max-width: 1200px; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.3rem; margin-top: 2rem; }
+
+.skip-link { position: absolute; left: -999px; }
+.skip-link:focus { left: 1rem; top: 1rem; background: #fff; padding: .5rem; z-index: 10; }
+
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+.field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: 1rem; }
+label, legend { font-weight: 600; }
+input, select, textarea {
+  font: inherit; padding: .5rem; border: 1px solid var(--border); border-radius: 4px;
+  min-height: 24px; /* WCAG 2.5.8 tamaño mínimo del objetivo */
+}
+[aria-invalid='true'] { border: 2px solid var(--error); }
+.hint { color: var(--muted); font-size: .9rem; margin: 0; }
+.error { color: var(--error); margin: 0; }
+.success { color: var(--success); }
+
+button {
+  font: inherit; padding: .5rem 1rem; min-height: 44px; border-radius: 4px; cursor: pointer;
+  background: var(--primary); color: #fff; border: 0;
+}
+button:disabled { background: #6b6b6b; cursor: not-allowed; }
+
+.search { display: flex; gap: 1rem; align-items: flex-start; }
+.search button { margin-top: 1.75rem; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 1rem; }
+fieldset { border: 1px solid var(--border); border-radius: 4px; margin: 1rem 0; }
+
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+
+.preview { border-left: 4px solid var(--primary); padding: .5rem 1rem; margin: 0 0 1rem; background: #f3f7fb; }
+.preview h3 { margin: 0; font-size: 1.05rem; }
+
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+caption { text-align: left; font-weight: 600; padding: .5rem 0; }
+th, td { border-bottom: 1px solid #ccc; padding: .5rem; text-align: left; vertical-align: top; }
+thead th { background: #eef1f4; }
+.num { text-align: right; white-space: nowrap; }
+
+.pager { display: flex; gap: 1rem; align-items: center; margin-top: 1rem; flex-wrap: wrap; }

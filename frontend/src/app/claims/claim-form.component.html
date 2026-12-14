@@ -1,0 +1,123 @@
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate aria-labelledby="form-title">
+  <h2 id="form-title">Registrar reclamación</h2>
+  <p class="hint">Todos los campos son obligatorios.</p>
+
+  <div class="grid">
+    <div class="field">
+      <label for="amparo">Amparo</label>
+      <select id="amparo" formControlName="amparo"
+              [attr.aria-invalid]="errorOf('amparo') ? true : null"
+              [attr.aria-describedby]="describedBy('amparo', 'amparo')">
+        <option [ngValue]="null">Seleccione…</option>
+        @for (c of coverages; track c[0]) {
+          <option [ngValue]="c[0]">{{ c[1] }}</option>
+        }
+      </select>
+      @if (errorOf('amparo'); as e) { <p id="amparo-error" class="error">{{ e }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="fechaHoraOcurrencia">Fecha y hora de ocurrencia (hora Colombia)</label>
+      <input id="fechaHoraOcurrencia" type="datetime-local" formControlName="fechaHoraOcurrencia"
+             [max]="maxOccurrence"
+             [attr.aria-invalid]="errorOf('fechaHoraOcurrencia') ? true : null"
+             [attr.aria-describedby]="describedBy('fechaHoraOcurrencia', 'fechaHoraOcurrencia')" />
+      @if (errorOf('fechaHoraOcurrencia'); as e) { <p id="fechaHoraOcurrencia-error" class="error">{{ e }}</p> }
+    </div>
+
+    <div class="field">
+      <label for="valorEstimadoPerdida">Valor estimado de la pérdida (COP)</label>
+      <input id="valorEstimadoPerdida" type="number" inputmode="numeric" min="1" step="1"
+             formControlName="valorEstimadoPerdida"
+             [attr.aria-invalid]="errorOf('valorEstimadoPerdida') ? true : null"
+             [attr.aria-describedby]="describedBy('valorEstimadoPerdida', 'valorEstimadoPerdida')" />
+      @if (errorOf('valorEstimadoPerdida'); as e) { <p id="valorEstimadoPerdida-error" class="error">{{ e }}</p> }
+    </div>
+  </div>
+
+  <section class="preview" aria-labelledby="preview-title">
+    <h3 id="preview-title">Valores para informar al asegurado</h3>
+    <div role="status" aria-live="polite" aria-atomic="true" data-testid="preview">
+      @switch (preview().kind) {
+        @case ('idle') { <p>Complete amparo, fecha y valor de la pérdida para calcular el deducible.</p> }
+        @case ('loading') { <p>Calculando deducible…</p> }
+        @case ('ok') {
+          @if (preview(); as p) {
+            @if (p.kind === 'ok') {
+              <dl>
+                <dt>Deducible</dt><dd>{{ p.value.deducibleAplicado | cop }}</dd>
+                <dt>Valor neto estimado</dt><dd>{{ p.value.valorNetoEstimado | cop }}</dd>
+              </dl>
+              <p class="hint">Condiciones versión {{ p.value.versionCondiciones }}.</p>
+            }
+          }
+        }
+        @case ('error') {
+          @if (preview(); as p) { @if (p.kind === 'error') { <p class="error">{{ p.message }}</p> } }
+        }
+      }
+    </div>
+  </section>
+
+  <div class="field">
+    <label for="descripcion">Descripción del daño</label>
+    <textarea id="descripcion" formControlName="descripcion" rows="3" [attr.maxlength]="descriptionMax"
+              [attr.aria-invalid]="errorOf('descripcion') ? true : null"
+              [attr.aria-describedby]="describedBy('descripcion', 'descripcion', 'descripcion-hint')"></textarea>
+    <p id="descripcion-hint" class="hint">Máximo {{ descriptionMax }} caracteres.</p>
+    @if (errorOf('descripcion'); as e) { <p id="descripcion-error" class="error">{{ e }}</p> }
+  </div>
+
+  <fieldset formGroupName="reportante">
+    <legend>Reportante</legend>
+    <div class="grid">
+      <div class="field">
+        <label for="tipoDocumento">Tipo de documento</label>
+        <select id="tipoDocumento" formControlName="tipoDocumento"
+                [attr.aria-invalid]="errorOf('reportante.tipoDocumento') ? true : null"
+                [attr.aria-describedby]="describedBy('reportante.tipoDocumento', 'tipoDocumento')">
+          <option [ngValue]="null">Seleccione…</option>
+          @for (d of documentTypes; track d[0]) {
+            <option [ngValue]="d[0]">{{ d[1] }}</option>
+          }
+        </select>
+        @if (errorOf('reportante.tipoDocumento'); as e) { <p id="tipoDocumento-error" class="error">{{ e }}</p> }
+      </div>
+
+      <div class="field">
+        <label for="numeroDocumento">Número de documento</label>
+        <input id="numeroDocumento" type="text" formControlName="numeroDocumento" autocomplete="off"
+               spellcheck="false"
+               [attr.aria-invalid]="errorOf('reportante.numeroDocumento') ? true : null"
+               [attr.aria-describedby]="describedBy('reportante.numeroDocumento', 'numeroDocumento')" />
+        @if (errorOf('reportante.numeroDocumento'); as e) { <p id="numeroDocumento-error" class="error">{{ e }}</p> }
+      </div>
+
+      <div class="field">
+        <label for="nombre">Nombre</label>
+        <input id="nombre" type="text" formControlName="nombre" autocomplete="off"
+               [attr.aria-invalid]="errorOf('reportante.nombre') ? true : null"
+               [attr.aria-describedby]="describedBy('reportante.nombre', 'nombre')" />
+        @if (errorOf('reportante.nombre'); as e) { <p id="nombre-error" class="error">{{ e }}</p> }
+      </div>
+
+      <div class="field">
+        <label for="telefono">Teléfono celular</label>
+        <input id="telefono" type="tel" inputmode="numeric" formControlName="telefono" autocomplete="off"
+               [attr.aria-invalid]="errorOf('reportante.telefono') ? true : null"
+               [attr.aria-describedby]="describedBy('reportante.telefono', 'telefono', 'telefono-hint')" />
+        <p id="telefono-hint" class="hint">10 dígitos, empieza por 3.</p>
+        @if (errorOf('reportante.telefono'); as e) { <p id="telefono-error" class="error">{{ e }}</p> }
+      </div>
+    </div>
+  </fieldset>
+
+  <div role="alert" class="error" data-testid="submit-error">
+    @if (submitError(); as e) { <p>{{ e }}</p> }
+  </div>
+  <div role="status" aria-live="polite" class="success" data-testid="success">
+    @if (success(); as s) { <p>{{ s }}</p> }
+  </div>
+
+  <button type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Registrar reclamación' }}</button>
+</form>
